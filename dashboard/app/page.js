@@ -40,10 +40,200 @@ function parseCSV(text) {
 
 const COLUMNS = ['Timestamp', 'Staff ID', 'Staff Name', 'Date', 'Check-in Count', 'Current Task', 'Mission ID', 'Mission Title', 'Mission Status', 'Pct Complete', 'Blockers', 'Hours Office', 'Hours Value', 'Notes', 'Edit Type'];
 
+const ROLE_OPTIONS = [
+  { value: 'leader', label: 'Division Leader / Above — Create Mission' },
+  { value: 'staff', label: 'Staff — Propose Mission' },
+];
+
+const PRIORITY_OPTIONS = [
+  { value: '🔴', label: 'Critical' },
+  { value: '🟠', label: 'Standard' },
+  { value: '🟢', label: 'Routine' },
+];
+
+function MissionForm({ onClose }) {
+  const [role, setRole] = useState('staff');
+  const [title, setTitle] = useState('');
+  const [priority, setPriority] = useState('🟠');
+  const [requester, setRequester] = useState('');
+  const [squad, setSquad] = useState('');
+  const [command, setCommand] = useState('');
+  const [staff, setStaff] = useState('');
+  const [timeline, setTimeline] = useState('');
+  const [sla, setSla] = useState('');
+  const [objective, setObjective] = useState('');
+  const [allocation, setAllocation] = useState('');
+  const [gate1, setGate1] = useState('');
+  const [gate2, setGate2] = useState('');
+  const [gate3, setGate3] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  const reset = () => {
+    setTitle(''); setPriority('🟠'); setRequester(''); setSquad('');
+    setCommand(''); setStaff(''); setTimeline(''); setSla('');
+    setObjective(''); setAllocation(''); setGate1(''); setGate2(''); setGate3('');
+    setResult(null); setError('');
+  };
+
+  const buildMeta = () => {
+    const lines = [
+      `# MISSION: ${title || 'UNTITLED'} | ${priority}`,
+      '## METADATA',
+      `- **Requester / Squad:** ${requester || '-'} ➔ ${squad || '-'}`,
+      `- **Command (PM):** ${command || '-'} | **Staff:** ${staff || '-'}`,
+      `- **Timeline:** ${timeline || '-'}`,
+      `- **SLA / Priority:** ${sla || '-'}`,
+      '## SPECIFICATIONS',
+      '### Core Objective',
+      `> ${objective || '-'}`,
+      '### Tactical Allocation',
+      ...(allocation || '').split('\n').filter(Boolean).map(line => `- ${line}`),
+      '### Success Gateways',
+      `- [ ] **Gate 1:** ${gate1 || '-'}`,
+      `- [ ] **Gate 2:** ${gate2 || '-'}`,
+      `- [ ] **Gate 3:** ${gate3 || '-'}`,
+      '## LEDGER',
+      `- \`${new Date().toISOString().slice(0,16).replace('T',' ')}\` | \`${role}\` ➔ \`${role === 'leader' ? 'created' : 'proposed'}\``,
+    ];
+    return lines.join('\n');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setResult(null);
+    try {
+      const meta = buildMeta();
+      const res = await fetch('/api/missions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role, title, meta }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Submission failed');
+      setResult(data);
+      reset();
+    } catch (err) {
+      setError(err.message || 'Unknown error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#e0e0e0', fontFamily: 'system-ui, sans-serif' }}>
+      <div style={{ maxWidth: '900px', margin: '0 auto', padding: '40px 20px' }}>
+        <div style={{ marginBottom: '24px', borderBottom: '1px solid #222', paddingBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <h1 style={{ fontSize: '24px', fontWeight: '700', margin: '0 0 6px 0', color: '#fff' }}>Mission Assignment Desk</h1>
+            <p style={{ color: '#888', margin: 0 }}>Create or propose a mission using the TAN mission template.</p>
+          </div>
+          {onClose && (
+            <button onClick={onClose} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '8px 12px', cursor: 'pointer' }}>Back to HQ</button>
+          )}
+        </div>
+
+        {result && (
+          <div style={{ background: '#0a1a0a', border: '1px solid #22c55e', borderRadius: '8px', padding: '16px', marginBottom: '24px' }}>
+            <div style={{ color: '#22c55e', fontWeight: '700', marginBottom: '8px' }}>{role === 'leader' ? 'Mission created' : 'Mission proposed'}</div>
+            <div style={{ fontSize: '13px', color: '#ccc', whiteSpace: 'pre-wrap' }}>{result.meta}</div>
+            {result.docId && <div style={{ marginTop: '8px', fontSize: '12px', color: '#888' }}>DOC_ID: {result.docId}</div>}
+          </div>
+        )}
+
+        {error && (
+          <div style={{ background: '#1a0a0a', border: '1px solid #ef4444', borderRadius: '8px', padding: '16px', marginBottom: '24px', color: '#ef4444' }}>
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '16px' }}>
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Your Role</label>
+            <select value={role} onChange={e => setRole(e.target.value)} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }}>
+              {ROLE_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+            </select>
+          </div>
+
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Mission Title</label>
+            <input required value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. AppLaunch" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+          </div>
+
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Priority</label>
+            <select value={priority} onChange={e => setPriority(e.target.value)} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }}>
+              {PRIORITY_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Requester / Client</label>
+              <input value={requester} onChange={e => setRequester(e.target.value)} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            </div>
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Squad</label>
+              <input value={squad} onChange={e => setSquad(e.target.value)} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Command (PM)</label>
+              <input value={command} onChange={e => setCommand(e.target.value)} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            </div>
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Staff</label>
+              <input value={staff} onChange={e => setStaff(e.target.value)} placeholder="Names separated by commas" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Timeline</label>
+              <input value={timeline} onChange={e => setTimeline(e.target.value)} placeholder="Start ➔ Deadline" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            </div>
+            <div style={{ display: 'grid', gap: '6px' }}>
+              <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>SLA / Priority</label>
+              <input value={sla} onChange={e => setSla(e.target.value)} placeholder="Tier 1/2/3 | Max Hours / Budget" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Core Objective</label>
+            <textarea required value={objective} onChange={e => setObjective(e.target.value)} placeholder="One sentence Definition of Done" rows={3} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+          </div>
+
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Tactical Allocation</label>
+            <textarea value={allocation} onChange={e => setAllocation(e.target.value)} placeholder="Staff 1: Action + Deliverable\nStaff 2: Action + Deliverable" rows={4} style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+          </div>
+
+          <div style={{ display: 'grid', gap: '6px' }}>
+            <label style={{ color: '#888', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px' }}>Success Gateways</label>
+            <input value={gate1} onChange={e => setGate1(e.target.value)} placeholder="Gate 1" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            <input value={gate2} onChange={e => setGate2(e.target.value)} placeholder="Gate 2" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+            <input value={gate3} onChange={e => setGate3(e.target.value)} placeholder="Gate 3" style={{ background: '#111', color: '#fff', border: '1px solid #222', borderRadius: '6px', padding: '10px 12px', fontSize: '14px' }} />
+          </div>
+
+          <button type="submit" disabled={submitting} style={{ background: '#fff', color: '#000', border: '0', borderRadius: '6px', padding: '12px', fontWeight: '700', cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.6 : 1 }}>
+            {submitting ? 'Submitting...' : role === 'leader' ? 'Create Mission' : 'Propose Mission'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function TrackerHQ() {
   const [rows, setRows] = useState([]);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [showMissionForm, setShowMissionForm] = useState(false);
 
   useEffect(() => {
     fetch(SHEET_CSV)
@@ -81,12 +271,19 @@ export default function TrackerHQ() {
     </div>
   );
 
+  if (showMissionForm) return <MissionForm onClose={() => setShowMissionForm(false)} />;
+
   return (
     <div style={{ minHeight: '100vh', background: '#0a0a0a', color: '#e0e0e0', fontFamily: 'system-ui, sans-serif' }}>
       <div style={{ maxWidth: '1400px', margin: '0 auto', padding: '40px 20px' }}>
-        <div style={{ marginBottom: '40px', borderBottom: '1px solid #222', paddingBottom: '20px' }}>
-          <h1 style={{ fontSize: '32px', fontWeight: '700', margin: '0 0 8px 0', color: '#fff' }}>Mission HQ</h1>
-          <p style={{ color: '#888', margin: 0 }}>TAN Daily Status Tracker — Real-time operational view</p>
+        <div style={{ marginBottom: '40px', borderBottom: '1px solid #222', paddingBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h1 style={{ fontSize: '32px', fontWeight: '700', margin: '0 0 8px 0', color: '#fff' }}>Mission HQ</h1>
+            <p style={{ color: '#888', margin: 0 }}>TAN Daily Status Tracker — Real-time operational view</p>
+          </div>
+          <button onClick={() => setShowMissionForm(true)} style={{ background: '#fff', color: '#000', border: '0', borderRadius: '6px', padding: '10px 14px', fontWeight: '700', cursor: 'pointer' }}>
+            + New Mission
+          </button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '40px' }}>
